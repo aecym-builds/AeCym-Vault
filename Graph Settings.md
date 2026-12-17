@@ -8,7 +8,7 @@ What was set in `.obsidian/graph.json`, and why.
 **Filter** - tags on, attachments off, orphans on, existing files only.
 
 **Colour groups** (top to bottom, first match wins):
-- `path:Hubs` - gold, the bright hubs everything orbits
+- `tag:#hub` - gold, the bright hubs everything orbits
 - `tag:#bhms` - blue
 - `tag:#content` - magenta
 - `tag:#project` - teal
@@ -20,6 +20,6 @@ What was set in `.obsidian/graph.json`, and why.
 
 **Local graph** - 2 hops, backlinks and forward links on.
 
-To retune: graph view → settings panel (top right), or edit the file. Dark theme is in Settings → Appearance.
+To retune: graph view > settings panel (top right), or edit the file. Dark theme is in Settings > Appearance.
 
 Part of [[Systems]] | back to [[Home]]
