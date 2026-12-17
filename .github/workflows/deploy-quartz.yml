@@ -1,0 +1,431 @@
+name: Deploy AeCym Vault
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['*.md', '.github/workflows/deploy-quartz.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - id: pages
+        uses: actions/configure-pages@v5
+      - name: Build Quartz 4.5.2
+        env:
+          QUARTZ_ORIGIN: ${{ steps.pages.outputs.base_url }}
+        run: |
+          git clone -q --depth 1 --branch v4.5.2 https://github.com/jackyzha0/quartz.git "$RUNNER_TEMP/quartz"
+          cd "$RUNNER_TEMP/quartz"
+          test "$(git rev-parse HEAD)" = 4923affa7722dfc751f1074348e6dad214fe0c08
+          git apply <<'QUARTZ_PATCH'
+          diff --git a/quartz.config.ts b/quartz.config.ts
+          index b3db3d6..2f860af 100644
+          --- a/quartz.config.ts
+          +++ b/quartz.config.ts
+          @@ -8,24 +8,22 @@ import * as Plugin from "./quartz/plugins"
+            */
+           const config: QuartzConfig = {
+             configuration: {
+          -    pageTitle: "Quartz 4",
+          +    pageTitle: "AeCym Vault",
+               pageTitleSuffix: "",
+               enableSPA: true,
+               enablePopovers: true,
+          -    analytics: {
+          -      provider: "plausible",
+          -    },
+          +    analytics: null,
+               locale: "en-US",
+          -    baseUrl: "quartz.jzhao.xyz",
+          -    ignorePatterns: ["private", "templates", ".obsidian"],
+          +    baseUrl: process.env.QUARTZ_BASE_URL,
+          +    ignorePatterns: ["private", "templates", ".obsidian", "README.md", "README-FIRST.md"],
+               defaultDateType: "modified",
+               theme: {
+          -      fontOrigin: "googleFonts",
+          +      fontOrigin: "local",
+                 cdnCaching: true,
+                 typography: {
+          -        header: "Schibsted Grotesk",
+          -        body: "Source Sans Pro",
+          -        code: "IBM Plex Mono",
+          +        header: "Arial",
+          +        body: "Arial",
+          +        code: "monospace",
+                 },
+                 colors: {
+                   lightMode: {
+          @@ -40,12 +38,12 @@ const config: QuartzConfig = {
+                     textHighlight: "#fff23688",
+                   },
+                   darkMode: {
+          -          light: "#161618",
+          -          lightgray: "#393639",
+          +          light: "#0d101b",
+          +          lightgray: "#475369",
+                     gray: "#646464",
+                     darkgray: "#d4d4d4",
+                     dark: "#ebebec",
+          -          secondary: "#7b97aa",
+          +          secondary: "#a7c4ff",
+                     tertiary: "#84a59d",
+                     highlight: "rgba(143, 159, 169, 0.15)",
+                     textHighlight: "#b3aa0288",
+          @@ -57,7 +55,7 @@ const config: QuartzConfig = {
+               transformers: [
+                 Plugin.FrontMatter(),
+                 Plugin.CreatedModifiedDate({
+          -        priority: ["frontmatter", "git", "filesystem"],
+          +        priority: ["frontmatter", "filesystem"],
+                 }),
+                 Plugin.SyntaxHighlighting({
+                   theme: {
+          @@ -81,15 +79,14 @@ const config: QuartzConfig = {
+                 Plugin.FolderPage(),
+                 Plugin.TagPage(),
+                 Plugin.ContentIndex({
+          -        enableSiteMap: true,
+          -        enableRSS: true,
+          +        enableSiteMap: false,
+          +        enableRSS: false,
+                 }),
+                 Plugin.Assets(),
+                 Plugin.Static(),
+                 Plugin.Favicon(),
+                 Plugin.NotFoundPage(),
+                 // Comment out CustomOgImages to speed up build time
+          -      Plugin.CustomOgImages(),
+               ],
+             },
+           }
+          diff --git a/quartz.layout.ts b/quartz.layout.ts
+          index 970a5be..357f4ee 100644
+          --- a/quartz.layout.ts
+          +++ b/quartz.layout.ts
+          @@ -9,7 +9,6 @@ export const sharedPageComponents: SharedLayout = {
+             footer: Component.Footer({
+               links: {
+                 GitHub: "https://github.com/jackyzha0/quartz",
+          -      "Discord Community": "https://discord.gg/cRFFHYye7t",
+               },
+             }),
+           }
+          @@ -22,7 +21,6 @@ export const defaultContentPageLayout: PageLayout = {
+                 condition: (page) => page.fileData.slug !== "index",
+               }),
+               Component.ArticleTitle(),
+          -    Component.ContentMeta(),
+               Component.TagList(),
+             ],
+             left: [
+          @@ -41,7 +39,10 @@ export const defaultContentPageLayout: PageLayout = {
+               Component.Explorer(),
+             ],
+             right: [
+          -    Component.Graph(),
+          +    Component.Graph({
+          +      localGraph: { depth: 1, showTags: false, linkDistance: 56, fontSize: 0.85 },
+          +      globalGraph: { showTags: false, linkDistance: 93, centerForce: 0.1, repelForce: 2.5, enableRadial: false, focusOnHover: false, fontSize: 0.82, opacityScale: 2 },
+          +    }),
+               Component.DesktopOnly(Component.TableOfContents()),
+               Component.Backlinks(),
+             ],
+          diff --git a/quartz/components/Graph.tsx b/quartz/components/Graph.tsx
+          index 907372e..1bdc007 100644
+          --- a/quartz/components/Graph.tsx
+          +++ b/quartz/components/Graph.tsx
+          @@ -65,37 +65,22 @@ export default ((opts?: Partial<GraphOptions>) => {
+               const globalGraph = { ...defaultOptions.globalGraph, ...opts?.globalGraph }
+               return (
+                 <div class={classNames(displayClass, "graph")}>
+          -        <h3>{i18n(cfg.locale).components.graph.title}</h3>
+          +        <div class="graph-header">
+          +          <h3>{i18n(cfg.locale).components.graph.title}</h3>
+          +          <button class="global-graph-icon" aria-label="Global Graph">Open full graph ↗</button>
+          +        </div>
+                   <div class="graph-outer">
+                     <div class="graph-container" data-cfg={JSON.stringify(localGraph)}></div>
+          -          <button class="global-graph-icon" aria-label="Global Graph">
+          -            <svg
+          -              version="1.1"
+          -              xmlns="http://www.w3.org/2000/svg"
+          -              xmlnsXlink="http://www.w3.org/1999/xlink"
+          -              x="0px"
+          -              y="0px"
+          -              viewBox="0 0 55 55"
+          -              fill="currentColor"
+          -              xmlSpace="preserve"
+          -            >
+          -              <path
+          -                d="M49,0c-3.309,0-6,2.691-6,6c0,1.035,0.263,2.009,0.726,2.86l-9.829,9.829C32.542,17.634,30.846,17,29,17
+          -                s-3.542,0.634-4.898,1.688l-7.669-7.669C16.785,10.424,17,9.74,17,9c0-2.206-1.794-4-4-4S9,6.794,9,9s1.794,4,4,4
+          -                c0.74,0,1.424-0.215,2.019-0.567l7.669,7.669C21.634,21.458,21,23.154,21,25s0.634,3.542,1.688,4.897L10.024,42.562
+          -                C8.958,41.595,7.549,41,6,41c-3.309,0-6,2.691-6,6s2.691,6,6,6s6-2.691,6-6c0-1.035-0.263-2.009-0.726-2.86l12.829-12.829
+          -                c1.106,0.86,2.44,1.436,3.898,1.619v10.16c-2.833,0.478-5,2.942-5,5.91c0,3.309,2.691,6,6,6s6-2.691,6-6c0-2.967-2.167-5.431-5-5.91
+          -                v-10.16c1.458-0.183,2.792-0.759,3.898-1.619l7.669,7.669C41.215,39.576,41,40.26,41,41c0,2.206,1.794,4,4,4s4-1.794,4-4
+          -                s-1.794-4-4-4c-0.74,0-1.424,0.215-2.019,0.567l-7.669-7.669C36.366,28.542,37,26.846,37,25s-0.634-3.542-1.688-4.897l9.665-9.665
+          -                C46.042,11.405,47.451,12,49,12c3.309,0,6-2.691,6-6S52.309,0,49,0z M11,9c0-1.103,0.897-2,2-2s2,0.897,2,2s-0.897,2-2,2
+          -                S11,10.103,11,9z M6,51c-2.206,0-4-1.794-4-4s1.794-4,4-4s4,1.794,4,4S8.206,51,6,51z M33,49c0,2.206-1.794,4-4,4s-4-1.794-4-4
+          -                s1.794-4,4-4S33,46.794,33,49z M29,31c-3.309,0-6-2.691-6-6s2.691-6,6-6s6,2.691,6,6S32.309,31,29,31z M47,41c0,1.103-0.897,2-2,2
+          -                s-2-0.897-2-2s0.897-2,2-2S47,39.897,47,41z M49,10c-2.206,0-4-1.794-4-4s1.794-4,4-4s4,1.794,4,4S51.206,10,49,10z"
+          -              />
+          -            </svg>
+          -          </button>
+          +
+                   </div>
+          -        <div class="global-graph-outer">
+          +        <div class="global-graph-outer" role="dialog" aria-label="Global Graph">
+          +          <div class="graph-dock">
+          +            <div><h2>AeCym Vault</h2><p>Global graph</p></div>
+          +            <button class="graph-close" aria-label="Close graph" type="button">×</button>
+          +          </div>
+          +          <div class="graph-legend">
+          +            <span data-group="hub">Hubs</span><span data-group="bhms">BHMS</span><span data-group="content">Content</span><span data-group="project">Projects</span><span data-group="system">Systems</span>
+          +          </div>
+                     <div class="global-graph-container" data-cfg={JSON.stringify(globalGraph)}></div>
+                   </div>
+                 </div>
+          diff --git a/quartz/components/scripts/darkmode.inline.ts b/quartz/components/scripts/darkmode.inline.ts
+          index d8dfee9..0f57002 100644
+          --- a/quartz/components/scripts/darkmode.inline.ts
+          +++ b/quartz/components/scripts/darkmode.inline.ts
+          @@ -1,4 +1,4 @@
+          -const userPref = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
+          +const userPref = "dark"
+           const currentTheme = localStorage.getItem("theme") ?? userPref
+           document.documentElement.setAttribute("saved-theme", currentTheme)
+           
+          diff --git a/quartz/components/scripts/graph.inline.ts b/quartz/components/scripts/graph.inline.ts
+          index a669b05..4cd3be5 100644
+          --- a/quartz/components/scripts/graph.inline.ts
+          +++ b/quartz/components/scripts/graph.inline.ts
+          @@ -96,6 +96,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               ]),
+             )
+             const links: SimpleLinkData[] = []
+          +  const linkPairs = new Set<string>()
+             const tags: SimpleSlug[] = []
+             const validLinks = new Set(data.keys())
+           
+          @@ -104,8 +105,10 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               const outgoing = details.links ?? []
+           
+               for (const dest of outgoing) {
+          -      if (validLinks.has(dest)) {
+          +      const pair = [source, dest].sort().join("\u0000")
+          +      if (validLinks.has(dest) && dest !== source && !linkPairs.has(pair)) {
+                   links.push({ source: source, target: dest })
+          +        linkPairs.add(pair)
+                 }
+               }
+           
+          @@ -163,12 +166,13 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+           
+             const width = graph.offsetWidth
+             const height = Math.max(graph.offsetHeight, 250)
+          +  const compact = depth < 0 ? Math.min(1, width / 550, height / 650) : 1
+           
+             // we virtualize the simulation and use pixi to actually render it
+             const simulation: Simulation<NodeData, LinkData> = forceSimulation<NodeData>(graphData.nodes)
+          -    .force("charge", forceManyBody().strength(-100 * repelForce))
+          +    .force("charge", forceManyBody().strength(-100 * repelForce * compact * compact))
+               .force("center", forceCenter().strength(centerForce))
+          -    .force("link", forceLink(graphData.links).distance(linkDistance))
+          +    .force("link", forceLink(graphData.links).distance(linkDistance * compact))
+               .force("collide", forceCollide<NodeData>((n) => nodeRadius(n)).iterations(3))
+           
+             const radius = (Math.min(width, height) / 2) * 0.8
+          @@ -193,23 +197,22 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               {} as Record<(typeof cssVars)[number], string>,
+             )
+           
+          -  // calculate color
+          +  const palette: Record<string, string> = {
+          +    hub: "#f3c872", bhms: "#77b9f7", content: "#ff99d7", project: "#68dec8", system: "#bda5ff",
+          +  }
+          +  const group = (d: NodeData) => d.tags.find((tag) => tag !== "hub" && tag in palette)
+             const color = (d: NodeData) => {
+          -    const isCurrent = d.id === slug
+          -    if (isCurrent) {
+          -      return computedStyleMap["--secondary"]
+          -    } else if (visited.has(d.id) || d.id.startsWith("tags/")) {
+          -      return computedStyleMap["--tertiary"]
+          -    } else {
+          -      return computedStyleMap["--gray"]
+          -    }
+          +    if (d.tags.includes("hub")) return palette.hub
+          +    const tag = group(d)
+          +    if (tag) return palette[tag]
+          +    return visited.has(d.id) || d.id === slug ? computedStyleMap["--secondary"] : computedStyleMap["--gray"]
+             }
+           
+             function nodeRadius(d: NodeData) {
+               const numLinks = graphData.links.filter(
+                 (l) => l.source.id === d.id || l.target.id === d.id,
+               ).length
+          -    return 2 + Math.sqrt(numLinks)
+          +    return (d.tags.includes("hub") ? 4 : 3) + Math.sqrt(numLinks)
+             }
+           
+             let hoveredNodeId: string | null = null
+          @@ -357,7 +360,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               autoStart: false,
+               autoDensity: true,
+               backgroundAlpha: 0,
+          -    preference: "webgpu",
+          +    preference: "webgl",
+               resolution: window.devicePixelRatio,
+               eventMode: "static",
+             })
+          @@ -378,7 +381,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+                 interactive: false,
+                 eventMode: "none",
+                 text: n.text,
+          -      alpha: 0,
+          +      alpha: (n.tags.includes("hub") && !n.id.startsWith("tags/")) ? 0.92 : 0,
+                 anchor: { x: 0.5, y: 1.2 },
+                 style: {
+                   fontSize: fontSize * 15,
+          @@ -400,6 +403,13 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               })
+                 .circle(0, 0, nodeRadius(n))
+                 .fill({ color: isTagNode ? computedStyleMap["--light"] : color(n) })
+          +      .stroke({ color: color(n), alpha: 0.38, width: 2 })
+          +      .on("pointertap", (e) => {
+          +        if (enableDrag && e.pointerType === "touch") {
+          +          const target = resolveRelative(fullSlug, n.id)
+          +          window.spaNavigate(new URL(target, window.location.toString()))
+          +        }
+          +      })
+                 .on("pointerover", (e) => {
+                   updateHoverInfo(e.target.label)
+                   oldLabelOpacity = label.alpha
+          @@ -454,6 +464,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               select<HTMLCanvasElement, NodeData | undefined>(app.canvas).call(
+                 drag<HTMLCanvasElement, NodeData | undefined>()
+                   .container(() => app.canvas)
+          +        .filter((e) => e.type !== "touchstart" && !e.ctrlKey && !e.button)
+                   .subject(() => graphData.nodes.find((n) => n.id === hoveredNodeId))
+                   .on("start", function dragstarted(event) {
+                     if (!event.active) simulation.alphaTarget(1).restart()
+          @@ -514,9 +525,9 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+                     let scaleOpacity = Math.max((scale - 1) / 3.75, 0)
+                     const activeNodes = nodeRenderData.filter((n) => n.active).flatMap((n) => n.label)
+           
+          -          for (const label of labelsContainer.children) {
+          -            if (!activeNodes.includes(label)) {
+          -              label.alpha = scaleOpacity
+          +          for (const n of nodeRenderData) {
+          +            if (!activeNodes.includes(n.label)) {
+          +              n.label.alpha = n.simulationData.tags.includes("hub") ? Math.max(scaleOpacity, 0.92) : scaleOpacity
+                       }
+                     }
+                   }),
+          @@ -528,7 +539,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+               if (stopAnimation) return
+               for (const n of nodeRenderData) {
+                 const { x, y } = n.simulationData
+          -      if (!x || !y) continue
+          +      if (x === undefined || y === undefined) continue
+                 n.gfx.position.set(x + width / 2, y + height / 2)
+                 if (n.label) {
+                   n.label.position.set(x + width / 2, y + height / 2)
+          @@ -552,6 +563,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+             requestAnimationFrame(animate)
+             return () => {
+               stopAnimation = true
+          +    simulation.stop()
+               app.destroy()
+             }
+           }
+          @@ -634,6 +646,11 @@ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
+               }
+             }
+           
+          +  for (const button of document.getElementsByClassName("graph-close")) {
+          +    button.addEventListener("click", hideGlobalGraph)
+          +    window.addCleanup(() => button.removeEventListener("click", hideGlobalGraph))
+          +  }
+          +
+             const containerIcons = document.getElementsByClassName("global-graph-icon")
+             Array.from(containerIcons).forEach((icon) => {
+               icon.addEventListener("click", renderGlobalGraph)
+          diff --git a/quartz/styles/custom.scss b/quartz/styles/custom.scss
+          index b0c09dc..9bc5e83 100644
+          --- a/quartz/styles/custom.scss
+          +++ b/quartz/styles/custom.scss
+          @@ -1,3 +1,27 @@
+           @use "./base.scss";
+           
+           // put your custom CSS here!
+          +
+          +.graph-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+          +.graph-header h3 { font-size: 1rem; margin: 0; }
+          +.global-graph-icon, .graph-close { cursor: pointer; color: var(--dark); border: 1px solid var(--lightgray); background: var(--light); border-radius: 7px; padding: .45rem .65rem; font-size: .8rem; }
+          +.global-graph-icon:hover, .graph-close:hover { background: var(--highlight); }
+          +.graph .global-graph-outer { background: rgba(6, 8, 17, .70); }
+          +.graph .global-graph-outer > .global-graph-container { overflow: hidden; border-radius: 18px; height: 84dvh; }
+          +:root[saved-theme="dark"] .graph .global-graph-outer > .global-graph-container {
+          +  background: radial-gradient(ellipse at 52% 52%, #1a2542 0%, #101625 57%, #0b0f19 100%);
+          +}
+          +.graph-dock, .graph-legend { position: absolute; z-index: 1; width: min(75vw, calc(90vw - 3rem)); left: 50%; transform: translateX(-50%); pointer-events: none; }
+          +.graph-dock { top: calc(8dvh + 1rem); display: flex; justify-content: space-between; align-items: flex-start; }
+          +.graph-dock h2 { margin: 0; color: var(--dark); font-size: clamp(1.1rem, 2.4vw, 1.65rem); }
+          +.graph-dock p { margin: .25rem 0 0; color: var(--darkgray); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; }
+          +.graph-close { pointer-events: auto; padding: 0; width: 2.6rem; height: 2.6rem; font-size: 1.45rem; }
+          +.graph-legend { bottom: calc(8dvh + 1rem); display: flex; flex-wrap: wrap; gap: .45rem .85rem; }
+          +.graph-legend span { color: var(--dark); font-size: .75rem; display: inline-flex; gap: .3rem; align-items: center; }
+          +.graph-legend span::before { content: ""; width: .5rem; height: .5rem; display: inline-block; border-radius: 100%; background: var(--dot); }
+          +.graph-legend [data-group="hub"] { --dot: #f3c872; }
+          +.graph-legend [data-group="bhms"] { --dot: #77b9f7; }
+          +.graph-legend [data-group="content"] { --dot: #ff99d7; }
+          +.graph-legend [data-group="project"] { --dot: #68dec8; }
+          +.graph-legend [data-group="system"] { --dot: #bda5ff; }
+          +@media (max-width: 650px) { .graph-dock, .graph-legend { width: calc(90vw - 2rem); } }
+          QUARTZ_PATCH
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os
+          for source in Path(os.environ["GITHUB_WORKSPACE"]).glob("*.md"):
+              if source.name in {"README.md", "README-FIRST.md"}:
+                  continue
+              content = source.read_text()
+              name = source.name
+              if source.name == "Home.md":
+                  name = "index.md"
+                  if content.startswith("---\n") and "\ntitle:" not in content.split("---", 2)[1]:
+                      content = content.replace("---\n", "---\ntitle: Home\naliases: [Home]\n", 1)
+                  content = content.replace("# Home\n\n", "", 1)
+              Path("content", name).write_text(content.replace("[[Home]]", "[[index|Home]]"))
+          assert Path("content/index.md").is_file(), "Home.md is missing from the vault"
+          PYTHON
+          npm ci --no-audit --no-fund
+          QUARTZ_BASE_URL="${QUARTZ_ORIGIN#https://}" npx --no-install quartz build
+          test -s public/static/contentIndex.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/quartz/public
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
