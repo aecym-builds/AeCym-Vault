@@ -1,0 +1,1260 @@
+diff --git a/quartz.config.ts b/quartz.config.ts
+index b3db3d60d2423d6cf3c678e881301efa6a7979c9..2f860afb2e4d9acbd90c5badc18bc00b5700a294 100644
+--- a/quartz.config.ts
++++ b/quartz.config.ts
+@@ -8,24 +8,22 @@ import * as Plugin from "./quartz/plugins"
+  */
+ const config: QuartzConfig = {
+   configuration: {
+-    pageTitle: "Quartz 4",
++    pageTitle: "AeCym Vault",
+     pageTitleSuffix: "",
+     enableSPA: true,
+     enablePopovers: true,
+-    analytics: {
+-      provider: "plausible",
+-    },
++    analytics: null,
+     locale: "en-US",
+-    baseUrl: "quartz.jzhao.xyz",
+-    ignorePatterns: ["private", "templates", ".obsidian"],
++    baseUrl: process.env.QUARTZ_BASE_URL,
++    ignorePatterns: ["private", "templates", ".obsidian", "README.md", "README-FIRST.md"],
+     defaultDateType: "modified",
+     theme: {
+-      fontOrigin: "googleFonts",
++      fontOrigin: "local",
+       cdnCaching: true,
+       typography: {
+-        header: "Schibsted Grotesk",
+-        body: "Source Sans Pro",
+-        code: "IBM Plex Mono",
++        header: "Arial",
++        body: "Arial",
++        code: "monospace",
+       },
+       colors: {
+         lightMode: {
+@@ -40,12 +38,12 @@ const config: QuartzConfig = {
+           textHighlight: "#fff23688",
+         },
+         darkMode: {
+-          light: "#161618",
+-          lightgray: "#393639",
++          light: "#0d101b",
++          lightgray: "#475369",
+           gray: "#646464",
+           darkgray: "#d4d4d4",
+           dark: "#ebebec",
+-          secondary: "#7b97aa",
++          secondary: "#a7c4ff",
+           tertiary: "#84a59d",
+           highlight: "rgba(143, 159, 169, 0.15)",
+           textHighlight: "#b3aa0288",
+@@ -57,7 +55,7 @@ const config: QuartzConfig = {
+     transformers: [
+       Plugin.FrontMatter(),
+       Plugin.CreatedModifiedDate({
+-        priority: ["frontmatter", "git", "filesystem"],
++        priority: ["frontmatter", "filesystem"],
+       }),
+       Plugin.SyntaxHighlighting({
+         theme: {
+@@ -81,15 +79,14 @@ const config: QuartzConfig = {
+       Plugin.FolderPage(),
+       Plugin.TagPage(),
+       Plugin.ContentIndex({
+-        enableSiteMap: true,
+-        enableRSS: true,
++        enableSiteMap: false,
++        enableRSS: false,
+       }),
+       Plugin.Assets(),
+       Plugin.Static(),
+       Plugin.Favicon(),
+       Plugin.NotFoundPage(),
+       // Comment out CustomOgImages to speed up build time
+-      Plugin.CustomOgImages(),
+     ],
+   },
+ }
+diff --git a/quartz.layout.ts b/quartz.layout.ts
+index 970a5be34d34851a0c84252429a2a071c04cb219..357f4eee29e5de2e64824868e6c63f98c5fd3bd1 100644
+--- a/quartz.layout.ts
++++ b/quartz.layout.ts
+@@ -9,7 +9,6 @@ export const sharedPageComponents: SharedLayout = {
+   footer: Component.Footer({
+     links: {
+       GitHub: "https://github.com/jackyzha0/quartz",
+-      "Discord Community": "https://discord.gg/cRFFHYye7t",
+     },
+   }),
+ }
+@@ -22,7 +21,6 @@ export const defaultContentPageLayout: PageLayout = {
+       condition: (page) => page.fileData.slug !== "index",
+     }),
+     Component.ArticleTitle(),
+-    Component.ContentMeta(),
+     Component.TagList(),
+   ],
+   left: [
+@@ -41,7 +39,10 @@ export const defaultContentPageLayout: PageLayout = {
+     Component.Explorer(),
+   ],
+   right: [
+-    Component.Graph(),
++    Component.Graph({
++      localGraph: { depth: 1, showTags: false, linkDistance: 56, fontSize: 0.85 },
++      globalGraph: { showTags: false, linkDistance: 93, centerForce: 0.1, repelForce: 2.5, enableRadial: false, focusOnHover: false, fontSize: 0.82, opacityScale: 2 },
++    }),
+     Component.DesktopOnly(Component.TableOfContents()),
+     Component.Backlinks(),
+   ],
+diff --git a/quartz/components/Graph.tsx b/quartz/components/Graph.tsx
+index 907372e9375387392b45b12a7af4255a84570500..2f4ca0caf157cf1989edd8c46349add7873b8fd1 100644
+--- a/quartz/components/Graph.tsx
++++ b/quartz/components/Graph.tsx
+@@ -62,42 +62,68 @@ const defaultOptions: GraphOptions = {
+ export default ((opts?: Partial<GraphOptions>) => {
+   const Graph: QuartzComponent = ({ displayClass, cfg }: QuartzComponentProps) => {
+     const localGraph = { ...defaultOptions.localGraph, ...opts?.localGraph }
+-    const globalGraph = { ...defaultOptions.globalGraph, ...opts?.globalGraph }
+     return (
+       <div class={classNames(displayClass, "graph")}>
+-        <h3>{i18n(cfg.locale).components.graph.title}</h3>
+-        <div class="graph-outer">
+-          <div class="graph-container" data-cfg={JSON.stringify(localGraph)}></div>
++        <div class="graph-header">
++          <h3>{i18n(cfg.locale).components.graph.title}</h3>
+           <button class="global-graph-icon" aria-label="Global Graph">
+-            <svg
+-              version="1.1"
+-              xmlns="http://www.w3.org/2000/svg"
+-              xmlnsXlink="http://www.w3.org/1999/xlink"
+-              x="0px"
+-              y="0px"
+-              viewBox="0 0 55 55"
+-              fill="currentColor"
+-              xmlSpace="preserve"
+-            >
+-              <path
+-                d="M49,0c-3.309,0-6,2.691-6,6c0,1.035,0.263,2.009,0.726,2.86l-9.829,9.829C32.542,17.634,30.846,17,29,17
+-                s-3.542,0.634-4.898,1.688l-7.669-7.669C16.785,10.424,17,9.74,17,9c0-2.206-1.794-4-4-4S9,6.794,9,9s1.794,4,4,4
+-                c0.74,0,1.424-0.215,2.019-0.567l7.669,7.669C21.634,21.458,21,23.154,21,25s0.634,3.542,1.688,4.897L10.024,42.562
+-                C8.958,41.595,7.549,41,6,41c-3.309,0-6,2.691-6,6s2.691,6,6,6s6-2.691,6-6c0-1.035-0.263-2.009-0.726-2.86l12.829-12.829
+-                c1.106,0.86,2.44,1.436,3.898,1.619v10.16c-2.833,0.478-5,2.942-5,5.91c0,3.309,2.691,6,6,6s6-2.691,6-6c0-2.967-2.167-5.431-5-5.91
+-                v-10.16c1.458-0.183,2.792-0.759,3.898-1.619l7.669,7.669C41.215,39.576,41,40.26,41,41c0,2.206,1.794,4,4,4s4-1.794,4-4
+-                s-1.794-4-4-4c-0.74,0-1.424,0.215-2.019,0.567l-7.669-7.669C36.366,28.542,37,26.846,37,25s-0.634-3.542-1.688-4.897l9.665-9.665
+-                C46.042,11.405,47.451,12,49,12c3.309,0,6-2.691,6-6S52.309,0,49,0z M11,9c0-1.103,0.897-2,2-2s2,0.897,2,2s-0.897,2-2,2
+-                S11,10.103,11,9z M6,51c-2.206,0-4-1.794-4-4s1.794-4,4-4s4,1.794,4,4S8.206,51,6,51z M33,49c0,2.206-1.794,4-4,4s-4-1.794-4-4
+-                s1.794-4,4-4S33,46.794,33,49z M29,31c-3.309,0-6-2.691-6-6s2.691-6,6-6s6,2.691,6,6S32.309,31,29,31z M47,41c0,1.103-0.897,2-2,2
+-                s-2-0.897-2-2s0.897-2,2-2S47,39.897,47,41z M49,10c-2.206,0-4-1.794-4-4s1.794-4,4-4s4,1.794,4,4S51.206,10,49,10z"
+-              />
+-            </svg>
++            Open full graph ↗
+           </button>
+         </div>
+-        <div class="global-graph-outer">
+-          <div class="global-graph-container" data-cfg={JSON.stringify(globalGraph)}></div>
++        <div class="graph-outer">
++          <div class="graph-container" data-cfg={JSON.stringify(localGraph)}></div>
+         </div>
++        <dialog class="atlas-dialog" aria-label="AeCym Vault Atlas">
++          <div class="atlas-header">
++            <div>
++              <div class="atlas-kicker">
++                <span>✦</span> AECYM VAULT
++              </div>
++              <h2>Galaxy map</h2>
++              <p class="atlas-status" aria-live="polite">
++                Charting the vault…
++              </p>
++            </div>
++            <button class="atlas-close" type="button" aria-label="Close graph" autofocus>
++              ×
++            </button>
++          </div>
++          <div class="atlas-map">
++            <canvas aria-label="Interactive star map. Open Notes to navigate without the map."></canvas>
++            <div class="atlas-tools" aria-label="Map controls">
++              <button type="button" data-action="zoom-in" aria-label="Zoom in">
++                +
++              </button>
++              <button type="button" data-action="zoom-out" aria-label="Zoom out">
++                −
++              </button>
++              <button type="button" data-action="reset" aria-label="Reset view">
++                ⌖
++              </button>
++            </div>
++          </div>
++          <div class="atlas-footer">
++            <div class="atlas-legend" aria-label="Constellations">
++              <span data-group="hub">Hubs</span>
++              <span data-group="bhms">BHMS</span>
++              <span data-group="content">Content</span>
++              <span data-group="project">Projects</span>
++              <span data-group="system">Systems</span>
++            </div>
++            <div class="atlas-footer-line">
++              <span class="atlas-gesture">Drag to pan · Pinch to zoom · Tap a star</span>
++              <span class="atlas-controls">
++                <button type="button" data-action="motion" aria-pressed="false">
++                  Motion
++                </button>
++                <button type="button" data-action="index" aria-expanded="false">
++                  Notes
++                </button>
++              </span>
++            </div>
++          </div>
++          <nav class="atlas-index" aria-label="Notes in the graph" hidden></nav>
++        </dialog>
+       </div>
+     )
+   }
+diff --git a/quartz/components/scripts/darkmode.inline.ts b/quartz/components/scripts/darkmode.inline.ts
+index d8dfee964f12aab535f923ca1d96a8abfc805e1d..0f57002ca4c256615d8fefa612dec631d71391bc 100644
+--- a/quartz/components/scripts/darkmode.inline.ts
++++ b/quartz/components/scripts/darkmode.inline.ts
+@@ -1,4 +1,4 @@
+-const userPref = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
++const userPref = "dark"
+ const currentTheme = localStorage.getItem("theme") ?? userPref
+ document.documentElement.setAttribute("saved-theme", currentTheme)
+ 
+diff --git a/quartz/components/scripts/graph.inline.ts b/quartz/components/scripts/graph.inline.ts
+index a669b054796addd0cefea7f625bc3ecc244bebfb..9f1d6f96eb681f70e4fbf948a3bf8ef58662c32b 100644
+--- a/quartz/components/scripts/graph.inline.ts
++++ b/quartz/components/scripts/graph.inline.ts
+@@ -16,8 +16,9 @@ import {
+ } from "d3"
+ import { Text, Graphics, Application, Container, Circle } from "pixi.js"
+ import { Group as TweenGroup, Tween as Tweened } from "@tweenjs/tween.js"
+-import { registerEscapeHandler, removeAllChildren } from "./util"
+-import { FullSlug, SimpleSlug, getFullSlug, resolveRelative, simplifySlug } from "../../util/path"
++import { removeAllChildren } from "./util"
++import { mountAtlas } from "./vaultAtlas"
++import { FullSlug, SimpleSlug, resolveRelative, simplifySlug } from "../../util/path"
+ import { D3Config } from "../Graph"
+ 
+ type GraphicsInfo = {
+@@ -96,6 +97,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     ]),
+   )
+   const links: SimpleLinkData[] = []
++  const linkPairs = new Set<string>()
+   const tags: SimpleSlug[] = []
+   const validLinks = new Set(data.keys())
+ 
+@@ -104,8 +106,10 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     const outgoing = details.links ?? []
+ 
+     for (const dest of outgoing) {
+-      if (validLinks.has(dest)) {
++      const pair = [source, dest].sort().join("\u0000")
++      if (validLinks.has(dest) && dest !== source && !linkPairs.has(pair)) {
+         links.push({ source: source, target: dest })
++        linkPairs.add(pair)
+       }
+     }
+ 
+@@ -163,12 +167,13 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+ 
+   const width = graph.offsetWidth
+   const height = Math.max(graph.offsetHeight, 250)
++  const compact = depth < 0 ? Math.min(1, width / 550, height / 650) : 1
+ 
+   // we virtualize the simulation and use pixi to actually render it
+   const simulation: Simulation<NodeData, LinkData> = forceSimulation<NodeData>(graphData.nodes)
+-    .force("charge", forceManyBody().strength(-100 * repelForce))
++    .force("charge", forceManyBody().strength(-100 * repelForce * compact * compact))
+     .force("center", forceCenter().strength(centerForce))
+-    .force("link", forceLink(graphData.links).distance(linkDistance))
++    .force("link", forceLink(graphData.links).distance(linkDistance * compact))
+     .force("collide", forceCollide<NodeData>((n) => nodeRadius(n)).iterations(3))
+ 
+   const radius = (Math.min(width, height) / 2) * 0.8
+@@ -193,23 +198,22 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     {} as Record<(typeof cssVars)[number], string>,
+   )
+ 
+-  // calculate color
++  const palette: Record<string, string> = {
++    hub: "#f3c872", bhms: "#77b9f7", content: "#ff99d7", project: "#68dec8", system: "#bda5ff",
++  }
++  const group = (d: NodeData) => d.tags.find((tag) => tag !== "hub" && tag in palette)
+   const color = (d: NodeData) => {
+-    const isCurrent = d.id === slug
+-    if (isCurrent) {
+-      return computedStyleMap["--secondary"]
+-    } else if (visited.has(d.id) || d.id.startsWith("tags/")) {
+-      return computedStyleMap["--tertiary"]
+-    } else {
+-      return computedStyleMap["--gray"]
+-    }
++    if (d.tags.includes("hub")) return palette.hub
++    const tag = group(d)
++    if (tag) return palette[tag]
++    return visited.has(d.id) || d.id === slug ? computedStyleMap["--secondary"] : computedStyleMap["--gray"]
+   }
+ 
+   function nodeRadius(d: NodeData) {
+     const numLinks = graphData.links.filter(
+       (l) => l.source.id === d.id || l.target.id === d.id,
+     ).length
+-    return 2 + Math.sqrt(numLinks)
++    return (d.tags.includes("hub") ? 4 : 3) + Math.sqrt(numLinks)
+   }
+ 
+   let hoveredNodeId: string | null = null
+@@ -357,7 +361,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     autoStart: false,
+     autoDensity: true,
+     backgroundAlpha: 0,
+-    preference: "webgpu",
++    preference: "webgl",
+     resolution: window.devicePixelRatio,
+     eventMode: "static",
+   })
+@@ -378,7 +382,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+       interactive: false,
+       eventMode: "none",
+       text: n.text,
+-      alpha: 0,
++      alpha: (n.tags.includes("hub") && !n.id.startsWith("tags/")) ? 0.92 : 0,
+       anchor: { x: 0.5, y: 1.2 },
+       style: {
+         fontSize: fontSize * 15,
+@@ -400,6 +404,13 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     })
+       .circle(0, 0, nodeRadius(n))
+       .fill({ color: isTagNode ? computedStyleMap["--light"] : color(n) })
++      .stroke({ color: color(n), alpha: 0.38, width: 2 })
++      .on("pointertap", (e) => {
++        if (enableDrag && e.pointerType === "touch") {
++          const target = resolveRelative(fullSlug, n.id)
++          window.spaNavigate(new URL(target, window.location.toString()))
++        }
++      })
+       .on("pointerover", (e) => {
+         updateHoverInfo(e.target.label)
+         oldLabelOpacity = label.alpha
+@@ -454,6 +465,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     select<HTMLCanvasElement, NodeData | undefined>(app.canvas).call(
+       drag<HTMLCanvasElement, NodeData | undefined>()
+         .container(() => app.canvas)
++        .filter((e) => e.type !== "touchstart" && !e.ctrlKey && !e.button)
+         .subject(() => graphData.nodes.find((n) => n.id === hoveredNodeId))
+         .on("start", function dragstarted(event) {
+           if (!event.active) simulation.alphaTarget(1).restart()
+@@ -514,9 +526,9 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+           let scaleOpacity = Math.max((scale - 1) / 3.75, 0)
+           const activeNodes = nodeRenderData.filter((n) => n.active).flatMap((n) => n.label)
+ 
+-          for (const label of labelsContainer.children) {
+-            if (!activeNodes.includes(label)) {
+-              label.alpha = scaleOpacity
++          for (const n of nodeRenderData) {
++            if (!activeNodes.includes(n.label)) {
++              n.label.alpha = n.simulationData.tags.includes("hub") ? Math.max(scaleOpacity, 0.92) : scaleOpacity
+             }
+           }
+         }),
+@@ -528,7 +540,7 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+     if (stopAnimation) return
+     for (const n of nodeRenderData) {
+       const { x, y } = n.simulationData
+-      if (!x || !y) continue
++      if (x === undefined || y === undefined) continue
+       n.gfx.position.set(x + width / 2, y + height / 2)
+       if (n.label) {
+         n.label.position.set(x + width / 2, y + height / 2)
+@@ -552,12 +564,12 @@ async function renderGraph(graph: HTMLElement, fullSlug: FullSlug) {
+   requestAnimationFrame(animate)
+   return () => {
+     stopAnimation = true
++    simulation.stop()
+     app.destroy()
+   }
+ }
+ 
+ let localGraphCleanups: (() => void)[] = []
+-let globalGraphCleanups: (() => void)[] = []
+ 
+ function cleanupLocalGraphs() {
+   for (const cleanup of localGraphCleanups) {
+@@ -566,13 +578,6 @@ function cleanupLocalGraphs() {
+   localGraphCleanups = []
+ }
+ 
+-function cleanupGlobalGraphs() {
+-  for (const cleanup of globalGraphCleanups) {
+-    cleanup()
+-  }
+-  globalGraphCleanups = []
+-}
+-
+ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
+   const slug = e.detail.url
+   addToVisited(simplifySlug(slug))
+@@ -585,6 +590,9 @@ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
+     }
+   }
+ 
++  for (const root of document.querySelectorAll<HTMLElement>(".graph")) {
++    window.addCleanup(mountAtlas(root, slug))
++  }
+   await renderLocalGraph()
+   const handleThemeChange = () => {
+     void renderLocalGraph()
+@@ -595,55 +603,5 @@ document.addEventListener("nav", async (e: CustomEventMap["nav"]) => {
+     document.removeEventListener("themechange", handleThemeChange)
+   })
+ 
+-  const containers = [...document.getElementsByClassName("global-graph-outer")] as HTMLElement[]
+-  async function renderGlobalGraph() {
+-    const slug = getFullSlug(window)
+-    for (const container of containers) {
+-      container.classList.add("active")
+-      const sidebar = container.closest(".sidebar") as HTMLElement
+-      if (sidebar) {
+-        sidebar.style.zIndex = "1"
+-      }
+-
+-      const graphContainer = container.querySelector(".global-graph-container") as HTMLElement
+-      registerEscapeHandler(container, hideGlobalGraph)
+-      if (graphContainer) {
+-        globalGraphCleanups.push(await renderGraph(graphContainer, slug))
+-      }
+-    }
+-  }
+-
+-  function hideGlobalGraph() {
+-    cleanupGlobalGraphs()
+-    for (const container of containers) {
+-      container.classList.remove("active")
+-      const sidebar = container.closest(".sidebar") as HTMLElement
+-      if (sidebar) {
+-        sidebar.style.zIndex = ""
+-      }
+-    }
+-  }
+-
+-  async function shortcutHandler(e: HTMLElementEventMap["keydown"]) {
+-    if (e.key === "g" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+-      e.preventDefault()
+-      const anyGlobalGraphOpen = containers.some((container) =>
+-        container.classList.contains("active"),
+-      )
+-      anyGlobalGraphOpen ? hideGlobalGraph() : renderGlobalGraph()
+-    }
+-  }
+-
+-  const containerIcons = document.getElementsByClassName("global-graph-icon")
+-  Array.from(containerIcons).forEach((icon) => {
+-    icon.addEventListener("click", renderGlobalGraph)
+-    window.addCleanup(() => icon.removeEventListener("click", renderGlobalGraph))
+-  })
+-
+-  document.addEventListener("keydown", shortcutHandler)
+-  window.addCleanup(() => {
+-    document.removeEventListener("keydown", shortcutHandler)
+-    cleanupLocalGraphs()
+-    cleanupGlobalGraphs()
+-  })
++  window.addCleanup(cleanupLocalGraphs)
+ })
+diff --git a/quartz/components/scripts/vaultAtlas.ts b/quartz/components/scripts/vaultAtlas.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b76c87ebe599ae32a073dcadfa02babf4ddf88c3
+--- /dev/null
++++ b/quartz/components/scripts/vaultAtlas.ts
+@@ -0,0 +1,693 @@
++import type { ContentDetails } from "../../plugins/emitters/contentIndex"
++import { FullSlug, SimpleSlug, resolveRelative, simplifySlug } from "../../util/path"
++
++const palette = {
++  hub: "#ffc886",
++  bhms: "#62d8ff",
++  content: "#ff8fd0",
++  project: "#76f7cd",
++  system: "#b9a1ff",
++  other: "#a5b2dc",
++}
++type Group = keyof typeof palette
++const quadrants: Partial<Record<Group, [number, number]>> = {
++  bhms: [-1, -1],
++  content: [1, -1],
++  system: [-1, 1],
++  project: [1, 1],
++  other: [0, 1],
++}
++type Star = {
++  id: SimpleSlug
++  title: string
++  hub: boolean
++  group: Group
++  degree: number
++  x: number
++  y: number
++  sx: number
++  sy: number
++  phase: number
++}
++type Thread = { a: Star; b: Star; phase: number; bend: number; hue: string }
++type Point = { x: number; y: number }
++type Camera = Point & { k: number }
++const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n))
++const color = (s: Star) => palette[s.hub ? "hub" : s.group]
++const circle = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => {
++  g.beginPath()
++  g.arc(x, y, r, 0, 2 * Math.PI)
++  g.fill()
++}
++const hash = (s: string) => {
++  let v = 2166136261
++  for (const c of s) v = Math.imul(v ^ c.charCodeAt(0), 16777619)
++  v = Math.imul(v ^ (v >>> 16), 0x45d9f3b)
++  v = Math.imul(v ^ (v >>> 16), 0x45d9f3b)
++  return ((v ^ (v >>> 16)) >>> 0) / 4294967296
++}
++
++export function mountAtlas(root: HTMLElement, slug: FullSlug) {
++  const dialog = root.querySelector<HTMLDialogElement>(".atlas-dialog")!
++  const canvas = dialog.querySelector<HTMLCanvasElement>("canvas")!
++  const opener = root.querySelector<HTMLButtonElement>(".global-graph-icon")!
++  const status = dialog.querySelector<HTMLElement>(".atlas-status")!
++  const notes = dialog.querySelector<HTMLElement>(".atlas-index")!
++  const motionPref = matchMedia("(prefers-reduced-motion: reduce)")
++  const motionButton = dialog.querySelector<HTMLButtonElement>('[data-action="motion"]')!
++  const indexButton = dialog.querySelector<HTMLButtonElement>('[data-action="index"]')!
++  const g = canvas.getContext("2d", { alpha: true })!
++  const scope = new AbortController()
++  const signal = scope.signal
++  const stars: Star[] = [],
++    threads: Thread[] = []
++  const glowCache = new Map<string, HTMLCanvasElement>()
++  const backdrop = document.createElement("canvas")
++  const bg = backdrop.getContext("2d")!
++  let w = 0,
++    h = 0,
++    ratio = 1,
++    raf = 0,
++    lastTime = 0,
++    sceneTime = 0,
++    lastDraw = 0
++  let cam = { x: 0, y: 0, k: 1 },
++    target = { ...cam }
++  let moving = !motionPref.matches,
++    ready = false,
++    hover: Star | undefined
++  const pointers = new Map<number, Point>()
++  let tap: Point | null = null
++  let gesture = false,
++    dirty = true
++  let lastTouchEnd = 0
++  const mobile = matchMedia("(pointer: coarse)").matches
++  const current = simplifySlug(slug)
++  const measure = new ResizeObserver(() => {
++    if (dialog.open) resize()
++  })
++  const navigate = (star: Star) => {
++    if (star.id === current) {
++      dialog.close()
++      return
++    }
++    const target = new URL(resolveRelative(slug, star.id), location.href)
++    dialog.close()
++    window.spaNavigate(target)
++  }
++
++  async function load() {
++    if (ready) return
++    const entries = Object.entries(await fetchData) as [FullSlug, ContentDetails][]
++    if (signal.aborted || ready) return
++    const byId = new Map<SimpleSlug, Star>()
++    for (const [slug, details] of entries) {
++      const id = simplifySlug(slug)
++      const hub = details.tags.includes("hub")
++      const group = (details.tags.find((t) => Object.hasOwn(quadrants, t)) ??
++        (hub ? "hub" : "other")) as Group
++      const s = {
++        id,
++        title: details.title,
++        hub,
++        group,
++        x: 0,
++        y: 0,
++        sx: 0,
++        sy: 0,
++        phase: hash(id) * 6.283,
++        degree: 0,
++      }
++      stars.push(s)
++      byId.set(id, s)
++    }
++    const pairs = new Set<string>()
++    for (const [slug, details] of entries) {
++      const a = byId.get(simplifySlug(slug))!
++      for (const id of details.links ?? []) {
++        const b = byId.get(simplifySlug(id))
++        if (!b || a === b) continue
++        const key = [a.id, b.id].sort().join("|")
++        if (pairs.has(key)) continue
++        pairs.add(key)
++        const phase = hash(key)
++        const hue = palette[a.group === "hub" ? b.group : a.group]
++        threads.push({ a, b, phase, bend: (phase - 0.5) * 0.42, hue })
++        a.degree++
++        b.degree++
++      }
++    }
++    for (const s of [...stars].sort(
++      (a, b) => Number(b.hub) - Number(a.hub) || a.title.localeCompare(b.title),
++    )) {
++      const link = document.createElement("a")
++      link.href = resolveRelative(slug, s.id)
++      link.style.setProperty("--star", color(s))
++      link.textContent = s.title
++      if (s.id === current) link.setAttribute("aria-current", "page")
++      link.addEventListener(
++        "click",
++        (e) => {
++          if (e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
++          e.preventDefault()
++          e.stopPropagation()
++          navigate(s)
++        },
++        { signal },
++      )
++      notes.append(link)
++    }
++    status.textContent = `${stars.length} notes · ${threads.length} links`
++    ready = true
++    if (dialog.open) resize()
++  }
++
++  function radius(s: Star) {
++    return s.hub ? 4.9 + Math.sqrt(s.degree) * 1.15 : 2.3 + Math.sqrt(s.degree) * 0.59
++  }
++  function layout() {
++    const all = Object.keys(quadrants) as Group[]
++    const wide = w > 620
++    const cy = h / 2 - (wide ? 4 : 22)
++    const sx = Math.min(w * (wide ? 0.215 : 0.225), 225)
++    const sy = Math.min(h * (wide ? 0.228 : 0.249), 150)
++    const home = stars.filter((s) => s.group === "hub")
++    home.forEach((s, i) => {
++      s.x = (i - (home.length - 1) / 2) * 28
++      s.y = cy - h / 2
++    })
++    all.forEach((key) => {
++      const [dx, dy] = quadrants[key]!
++      const cx = dx * sx,
++        yy = cy - h / 2 + dy * sy * 0.65
++      const members = stars
++        .filter((n) => n.group === key)
++        .sort((a, b) => Number(b.hub) - Number(a.hub) || a.id.localeCompare(b.id))
++      const hub = members.find((n) => n.hub)
++      if (hub) {
++        hub.x = cx
++        hub.y = yy
++      }
++      const leaves = members.filter((n) => n !== hub)
++      // Spread each constellation away from the core, with room for touch targets.
++      const outward = Math.atan2(dy * 1.25, dx || 0.18)
++      leaves.forEach((s, i) => {
++        const row = Math.floor(i / 6)
++        const count = Math.min(leaves.length - row * 6, 6)
++        const theta =
++          outward + ((i % 6) - (count - 1) / 2) * Math.min(0.86, 3.03 / Math.max(1, count - 1))
++        const reach = Math.min(wide ? 110 : 83, w * (wide ? 0.115 : 0.22), h * 0.21)
++        const alternation = count > 4 && i % 2 ? 0.76 : 1
++        s.x = cx + Math.cos(theta) * reach * alternation * (1 + row * 0.45)
++        s.y = yy + Math.sin(theta) * reach * 1.22 * alternation * (1 + row * 0.45)
++      })
++    })
++    const padX = Math.min(54, w * 0.135),
++      padTop = 37,
++      padBottom = 67
++    for (let iter = 0; iter < 15; iter++) {
++      for (const s of stars) {
++        s.x = clamp(s.x, -w / 2 + padX, w / 2 - padX)
++        s.y = clamp(s.y, -h / 2 + padTop, h / 2 - padBottom)
++      }
++      for (const [i, a] of stars.entries())
++        for (const b of stars.slice(i + 1)) {
++          if (a.hub && b.hub) continue
++          const dx = b.x - a.x || 0.01,
++            dy = b.y - a.y
++          const dist = Math.hypot(dx, dy),
++            min = 33 + (a.hub || b.hub ? 6 : 0)
++          if (dist >= min) continue
++          const shift = ((min - dist) / dist) * (a.hub || b.hub ? 0.86 : 0.44)
++          if (!a.hub) {
++            a.x -= dx * shift
++            a.y -= dy * shift
++          }
++          if (!b.hub) {
++            b.x += dx * shift
++            b.y += dy * shift
++          }
++        }
++    }
++  }
++
++  function makeBackdrop() {
++    backdrop.width = Math.ceil(w * ratio)
++    backdrop.height = Math.ceil(h * ratio)
++    bg.setTransform(ratio, 0, 0, ratio, 0, 0)
++    bg.lineWidth = 0.65
++    bg.strokeStyle = "#b6ccff16"
++    const cx = w / 2,
++      cy = h / 2 - 23
++    for (const k of [0.28, 0.58, 0.88, 1.17]) {
++      bg.beginPath()
++      bg.ellipse(cx, cy, w * k * 0.46, h * k * 0.38, 0.05, 0, 2 * Math.PI)
++      bg.stroke()
++    }
++    bg.setLineDash([2, 7])
++    bg.beginPath()
++    bg.moveTo(cx, 0)
++    bg.lineTo(cx, h)
++    bg.moveTo(0, cy)
++    bg.lineTo(w, cy)
++    bg.stroke()
++    bg.setLineDash([])
++    const total = clamp(Math.round((w * h) / 1850), 75, 270)
++    for (let i = 0; i < total; i++) {
++      const n = `${i}/star/`,
++        x = hash(n + "x") * w,
++        y = hash(n + "y") * h
++      const r = hash(n + "r"),
++        alpha = 0.13 + r * 0.55
++      bg.fillStyle = `rgba(${i % 4 ? "180,205,255" : "255,191,222"},${alpha})`
++      circle(bg, x, y, 0.25 + r * 0.78)
++      if (i % 23 === 0) {
++        bg.fillStyle = "#9dbdff5c"
++        bg.fillRect(x - 3, y - 0.3, 6, 0.6)
++        bg.fillRect(x - 0.3, y - 3, 0.6, 6)
++      }
++    }
++    // A diffuse band of dust sits behind the link network, cached with the background.
++    for (let i = 0; i < total * 2; i++) {
++      const n = `${i}/dust/`
++      const x = hash(n + "x") * w
++      const scatter = hash(n + "a") + hash(n + "b") + hash(n + "c") - 1.5
++      const y = cy + h * (0.29 - (0.57 * x) / w + 0.26 * scatter)
++      const tone = x < cx ? "104,183,255" : "195,145,255"
++      const r = hash(n + "r")
++      bg.fillStyle = `rgba(${tone},${0.04 + r * 0.22})`
++      circle(bg, x, y, 0.3 + r * 0.53)
++    }
++    bg.fillStyle = "#b0c2eb93"
++    bg.font = "9px ui-monospace, monospace"
++    bg.fillText("01 / VAULT ATLAS", 12, 20)
++    bg.fillText("✦  NOTE NETWORK", 12, h - 18)
++  }
++
++  function resize() {
++    if (!g) return
++    const rect = canvas.getBoundingClientRect()
++    if (!rect.width || !rect.height) return
++    const nextW = Math.round(rect.width),
++      nextH = Math.round(rect.height)
++    const nextRatio = Math.min(devicePixelRatio || 1, nextW > 720 ? 1.6 : 2)
++    if (nextW !== w || nextH !== h || nextRatio !== ratio) {
++      w = nextW
++      h = nextH
++      ratio = nextRatio
++      canvas.width = Math.ceil(w * ratio)
++      canvas.height = Math.ceil(h * ratio)
++      makeBackdrop()
++    }
++    layout()
++    dirty = true
++    wakeFrame()
++  }
++  function halo(hue: string) {
++    if (glowCache.has(hue)) return glowCache.get(hue)!
++    const c = document.createElement("canvas")
++    c.width = c.height = 112
++    const cx = c.getContext("2d")!
++    const grad = cx.createRadialGradient(56, 56, 0, 56, 56, 56)
++    grad.addColorStop(0, hue + "ad")
++    grad.addColorStop(0.21, hue + "85")
++    grad.addColorStop(0.5, hue + "2d")
++    grad.addColorStop(1, hue + "00")
++    cx.fillStyle = grad
++    cx.fillRect(0, 0, 112, 112)
++    glowCache.set(hue, c)
++    return c
++  }
++
++  function draw() {
++    if (!g || !w || !h) return
++    const t = sceneTime / 1000
++    g.setTransform(ratio, 0, 0, ratio, 0, 0)
++    g.clearRect(0, 0, w, h)
++    g.drawImage(backdrop, 0, 0, w, h)
++    const ox = w / 2 + cam.x,
++      oy = h / 2 + cam.y
++    const ease = Math.sqrt(cam.k)
++    for (const s of stars) {
++      const amplitude = s.hub ? 1.8 : 3.6
++      s.sx = ox + (s.x + Math.sin(t * 0.46 + s.phase) * amplitude) * cam.k
++      s.sy = oy + (s.y + Math.cos(t * 0.37 + s.phase * 1.2) * amplitude) * cam.k
++    }
++    if (!ready) return
++    for (const l of threads) {
++      const { a, b } = l
++      const dx = b.sx - a.sx,
++        dy = b.sy - a.sy
++      const mx = a.sx + dx / 2 - dy * l.bend,
++        my = a.sy + dy / 2 + dx * l.bend
++      const hubLink = a.hub && b.hub
++      const lit = a === hover || b === hover
++      g.beginPath()
++      g.moveTo(a.sx, a.sy)
++      g.quadraticCurveTo(mx, my, b.sx, b.sy)
++      g.lineWidth = hubLink ? 3.8 : 2.1
++      g.strokeStyle = l.hue + (lit ? "38" : "15")
++      g.stroke()
++      g.lineWidth = hubLink ? 1.15 : 0.72
++      g.strokeStyle = l.hue + (lit ? "e0" : hubLink ? "a2" : "59")
++      g.stroke()
++      if (l.phase < 0.65 || hubLink || lit) {
++        const speed = 0.11 + l.phase * 0.12
++        for (let i = hubLink ? 1 : 0; i >= 0; i--) {
++          const p = (t * speed + l.phase + i * 0.41) % 1,
++            q = 1 - p
++          const x = q * q * a.sx + 2 * q * p * mx + p * p * b.sx,
++            y = q * q * a.sy + 2 * q * p * my + p * p * b.sy
++          // Tangent-aligned streaks show the direction of the moving signals.
++          const tx = q * (mx - a.sx) + p * (b.sx - mx)
++          const ty = q * (my - a.sy) + p * (b.sy - my)
++          const len = Math.hypot(tx, ty) || 1
++          const trail = Math.min(len * 0.12, hubLink ? 8 : 5)
++          g.beginPath()
++          g.moveTo(x - (tx / len) * trail, y - (ty / len) * trail)
++          g.lineTo(x, y)
++          g.lineWidth = hubLink ? 1.5 : 1
++          g.strokeStyle = l.hue + "7d"
++          g.stroke()
++          const r = hubLink ? 6 : 4
++          g.drawImage(halo(l.hue), x - r, y - r, r * 2, r * 2)
++          g.fillStyle = hubLink ? "#fff0cc" : l.hue
++          circle(g, x, y, hubLink ? 1.55 : 1.12)
++        }
++      }
++    }
++    for (const s of stars) {
++      const r = radius(s) * ease,
++        hue = color(s)
++      if (s.sx < -100 || s.sy < -100 || s.sx > w + 100 || s.sy > h + 100) continue
++      const pulse = 1 + Math.sin(t * 1.2 + s.phase) * 0.12
++      const haloR = r * (s.hub ? 4.6 : 4.8) * pulse
++      g.globalAlpha = s === hover ? 1 : 0.82
++      g.drawImage(halo(hue), s.sx - haloR, s.sy - haloR, haloR * 2, haloR * 2)
++      g.globalAlpha = 1
++      if (s.hub || s === hover) {
++        g.strokeStyle = hue + "71"
++        g.lineWidth = 0.8
++        g.beginPath()
++        g.arc(s.sx, s.sy, r * (1.72 + 0.13 * pulse), 0, 2 * Math.PI)
++        g.stroke()
++        g.strokeStyle = hue + "63"
++        g.beginPath()
++        g.moveTo(s.sx - r * 2.2, s.sy)
++        g.lineTo(s.sx + r * 2.2, s.sy)
++        g.moveTo(s.sx, s.sy - r * 2.2)
++        g.lineTo(s.sx, s.sy + r * 2.2)
++        g.stroke()
++      }
++      g.fillStyle = hue
++      circle(g, s.sx, s.sy, r)
++      g.fillStyle = s.hub ? "#fff7e5" : "#eaf6ff"
++      circle(g, s.sx, s.sy, r * (s.hub ? 0.54 : 0.49))
++    }
++    // Place labels out of star hit areas and avoid stacking labels over each other.
++    const labels: { x: number; y: number; w: number; h: number }[] = []
++    for (const s of [...stars].sort(
++      (a, b) => Number(b === hover) - Number(a === hover) || Number(b.hub) - Number(a.hub),
++    )) {
++      const size = s.hub ? 13 : w < 360 ? 9.3 : 10.2,
++        rad = radius(s) * ease
++      const text = s.title
++      g.font = `${s.hub ? 700 : 580} ${size}px system-ui, sans-serif`
++      const tw = g.measureText(text).width
++      if (s.sx < -10 || s.sy < -10 || s.sx > w + 10 || s.sy > h + 10) continue
++      const nearX = clamp(s.sx - tw / 2, 8, Math.max(8, w - tw - 8))
++      const spots = [
++        { x: nearX, y: s.sy + rad + 6 },
++        { x: nearX, y: s.sy - rad - size - 6 },
++        { x: s.sx + rad + 7, y: s.sy - size / 2 },
++        { x: s.sx - rad - tw - 7, y: s.sy - size / 2 },
++      ]
++      const hits = (p: Point) =>
++        labels.some(
++          (b) =>
++            p.x < b.x + b.w + 4 &&
++            p.x + tw + 4 > b.x &&
++            p.y < b.y + b.h + 3 &&
++            p.y + size + 3 > b.y,
++        ) ||
++        stars.some(
++          (b) =>
++            b !== s &&
++            b.sx > p.x - 7 &&
++            b.sx < p.x + tw + 7 &&
++            b.sy > p.y - 7 &&
++            b.sy < p.y + size + 7,
++        )
++      const spot = spots.find(
++        (p) => p.x >= 7 && p.x + tw < w - 7 && p.y > 24 && p.y + size < h - 23 && !hits(p),
++      )
++      if (!spot) continue
++      labels.push({ ...spot, w: tw, h: size })
++      g.textBaseline = "top"
++      g.lineWidth = 3.4
++      g.lineJoin = "round"
++      g.strokeStyle = "#060919e8"
++      g.fillStyle = s.hub ? "#fff1d9" : s === hover ? "#ffffff" : "#d5dff7"
++      g.strokeText(text, spot.x, spot.y)
++      g.fillText(text, spot.x, spot.y)
++    }
++  }
++
++  function sanitize(c: Camera) {
++    c.x = clamp(c.x, -w * (0.26 + c.k * 0.45), w * (0.26 + c.k * 0.45))
++    c.y = clamp(c.y, -h * (0.26 + c.k * 0.45), h * (0.26 + c.k * 0.45))
++  }
++  function zoomAt(multiplier: number, p: Point, c = target) {
++    const next = clamp(c.k * multiplier, 0.67, 4)
++    const q = next / c.k
++    c.x = p.x - (p.x - c.x) * q
++    c.y = p.y - (p.y - c.y) * q
++    c.k = next
++    sanitize(c)
++    dirty = true
++    wakeFrame()
++  }
++  function wakeFrame() {
++    if (!raf && dialog.open && !document.hidden) raf = requestAnimationFrame(frame)
++  }
++  function frame(now: number) {
++    raf = 0
++    if (!dialog.open || document.hidden) {
++      lastTime = 0
++      return
++    }
++    const delta = lastTime ? Math.min(64, now - lastTime) : 16
++    lastTime = now
++    const ease = moving ? 1 - Math.pow(0.83, delta / 16) : 1
++    const easing =
++      Math.abs(target.x - cam.x) + Math.abs(target.y - cam.y) + 50 * Math.abs(target.k - cam.k) >
++      0.12
++    if (easing) {
++      cam.x += (target.x - cam.x) * ease
++      cam.y += (target.y - cam.y) * ease
++      cam.k += (target.k - cam.k) * ease
++    } else cam = { ...target }
++    if (moving) sceneTime += delta
++    // The ambient animation is capped on narrow displays; keep gestures responsive.
++    if (dirty || easing || (moving && now - lastDraw >= (w < 650 ? 29 : 15))) {
++      draw()
++      dirty = false
++      lastDraw = now
++    }
++    if (moving || easing) wakeFrame()
++  }
++  const point = (e: MouseEvent) => {
++    const box = canvas.getBoundingClientRect()
++    return { x: e.clientX - box.x - w / 2, y: e.clientY - box.y - h / 2 }
++  }
++  function pick(p: Point) {
++    let found: Star | undefined,
++      limit = mobile ? 22 : 15
++    for (const s of stars) {
++      const d = Math.hypot(s.sx - w / 2 - p.x, s.sy - h / 2 - p.y)
++      if (d < limit) {
++        limit = d
++        found = s
++      }
++    }
++    return found
++  }
++  canvas.addEventListener(
++    "pointerdown",
++    (e) => {
++      if (e.button !== 0 || pointers.size >= 2) return
++      const p = point(e)
++      canvas.setPointerCapture(e.pointerId)
++      if (!pointers.size) {
++        tap = p
++        gesture = false
++        target = { ...cam }
++      } else gesture = true
++      pointers.set(e.pointerId, p)
++    },
++    { signal },
++  )
++  canvas.addEventListener(
++    "pointermove",
++    (e) => {
++      const p = point(e),
++        old = pointers.get(e.pointerId)
++      if (!old) {
++        if (e.pointerType !== "touch") {
++          hover = pick(p)
++          canvas.style.cursor = hover ? "pointer" : "grab"
++          dirty = true
++          wakeFrame()
++        }
++        return
++      }
++      if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 6) gesture = true
++      const other = [...pointers].find(([id]) => e.pointerId !== id)?.[1]
++      pointers.set(e.pointerId, p)
++      if (other) {
++        const initial = Math.hypot(old.x - other.x, old.y - other.y)
++        if (initial > 3)
++          zoomAt(
++            Math.hypot(p.x - other.x, p.y - other.y) / initial,
++            { x: (old.x + other.x) / 2, y: (old.y + other.y) / 2 },
++            cam,
++          )
++        cam.x += (p.x - old.x) / 2
++        cam.y += (p.y - old.y) / 2
++      } else if (gesture) {
++        cam.x += p.x - old.x
++        cam.y += p.y - old.y
++      }
++      sanitize(cam)
++      target = { ...cam }
++      dirty = true
++      wakeFrame()
++    },
++    { signal },
++  )
++  function end(e: PointerEvent) {
++    if (!pointers.delete(e.pointerId)) return
++    if (
++      !pointers.size &&
++      !gesture &&
++      e.type === "pointerup" &&
++      performance.now() - lastTouchEnd > 300
++    ) {
++      const star = pick(point(e))
++      if (star) navigate(star)
++    }
++    if (!pointers.size && gesture && e.pointerType === "touch") lastTouchEnd = performance.now()
++  }
++  canvas.addEventListener("pointerup", end, { signal })
++  canvas.addEventListener("pointercancel", end, { signal })
++  canvas.addEventListener("lostpointercapture", end, { signal })
++  canvas.addEventListener(
++    "pointerleave",
++    () => {
++      hover = undefined
++      dirty = true
++      wakeFrame()
++    },
++    { signal },
++  )
++  canvas.addEventListener(
++    "wheel",
++    (e) => {
++      e.preventDefault()
++      zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.038 : 0.0016)), point(e))
++    },
++    { signal, passive: false },
++  )
++  function setMotion(on: boolean) {
++    moving = on
++    lastTime = 0
++    dirty = true
++    motionButton.setAttribute("aria-pressed", String(on))
++    wakeFrame()
++  }
++  motionPref.addEventListener("change", (e) => setMotion(!e.matches), { signal })
++  setMotion(moving)
++  dialog.addEventListener(
++    "click",
++    (e) => {
++      const el = (e.target as HTMLElement).closest<HTMLButtonElement>("button")
++      if (e.target === dialog) {
++        const r = dialog.getBoundingClientRect()
++        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
++          dialog.close()
++      }
++      if (!el) return
++      const center = { x: 0, y: 0 }
++      if (el.classList.contains("atlas-close")) dialog.close()
++      if (el.dataset.action === "zoom-in") zoomAt(1.28, center)
++      if (el.dataset.action === "zoom-out") zoomAt(1 / 1.28, center)
++      if (el.dataset.action === "reset") {
++        target = { ...center, k: 1 }
++        dirty = true
++        wakeFrame()
++      }
++      if (el.dataset.action === "motion") setMotion(!moving)
++      if (el.dataset.action === "index") {
++        notes.hidden = !notes.hidden
++        indexButton.setAttribute("aria-expanded", String(!notes.hidden))
++        if (!notes.hidden) notes.querySelector("a")?.focus()
++      }
++    },
++    { signal },
++  )
++  function open() {
++    if (dialog.open) return
++    cam = { x: 0, y: 0, k: 1 }
++    target = { ...cam }
++    hover = undefined
++    lastTouchEnd = -Infinity
++    notes.hidden = true
++    indexButton.setAttribute("aria-expanded", "false")
++    dialog.showModal()
++    measure.observe(canvas)
++    resize()
++    void load().catch(() => {
++      status.textContent = "Couldn’t load the vault. Reload to retry."
++    })
++    wakeFrame()
++  }
++  function stop() {
++    if (raf) cancelAnimationFrame(raf)
++    raf = 0
++    lastTime = 0
++    pointers.clear()
++    measure.disconnect()
++  }
++  opener.addEventListener("click", open, { signal })
++  dialog.addEventListener("close", stop, { signal })
++  document.addEventListener(
++    "visibilitychange",
++    () => {
++      if (!document.hidden) wakeFrame()
++      else lastTime = 0
++    },
++    { signal },
++  )
++  document.addEventListener(
++    "keydown",
++    (e) => {
++      if (dialog.open && e.key === "Escape") {
++        e.preventDefault()
++        e.stopImmediatePropagation()
++        dialog.close()
++        return
++      }
++      if (e.key.toLowerCase() === "g" && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
++        e.preventDefault()
++        if (dialog.open) dialog.close()
++        else open()
++      }
++    },
++    { signal, capture: true },
++  )
++  return () => {
++    if (dialog.open) dialog.close()
++    stop()
++    scope.abort()
++  }
++}
+diff --git a/quartz/styles/custom.scss b/quartz/styles/custom.scss
+index b0c09dcb9d60678dd13aaeea28468d220ab68949..254af264e6f3a5c08887201f99423316a4e1fbe6 100644
+--- a/quartz/styles/custom.scss
++++ b/quartz/styles/custom.scss
+@@ -1,3 +1,89 @@
+ @use "./base.scss";
+ 
+ // put your custom CSS here!
++
++.graph-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
++.graph-header h3 { font-size: 1rem; margin: 0; }
++.graph .global-graph-icon {
++  cursor: pointer; color: var(--dark); border: 1px solid var(--lightgray); background: var(--light);
++  border-radius: 8px; padding: .55rem .75rem; font-size: .8rem; min-height: 42px;
++}
++.graph .global-graph-icon:hover { background: var(--highlight); }
++.atlas-dialog {
++  --atlas-muted: #a5aed2;
++  --atlas-rule: rgba(134, 155, 223, .24);
++  --atlas-fill: #080b1b;
++  --atlas-panel: #0d1227;
++  --atlas-white: #f1f3ff;
++  position: fixed; inset: 0; margin: auto; box-sizing: border-box;
++  width: min(92vw, 1120px); height: min(92dvh, 850px); max-width: none; max-height: none;
++  padding: 0; overflow: hidden; border: 1px solid var(--atlas-rule); border-radius: 24px;
++  background: var(--atlas-fill); color: var(--atlas-white);
++  color-scheme: dark; box-shadow: 0 26px 160px #01020c;
++  grid-template-rows: auto minmax(0, 1fr) auto;
++}
++.atlas-dialog[open] { display: grid; }
++.atlas-dialog::backdrop { background: rgba(4, 5, 16, .79); }
++.atlas-header, .atlas-footer {
++  padding: 16px 22px; background: var(--atlas-panel); font-family: system-ui, sans-serif;
++}
++.atlas-header { display: flex; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid var(--atlas-rule); }
++.atlas-kicker, .atlas-status, .atlas-gesture {
++  color: var(--atlas-muted); font: 600 10px/1.4 ui-monospace, monospace;
++}
++.atlas-kicker { color: #bbcaff; letter-spacing: .22em; }
++.atlas-kicker span { color: #ffcb86; font-size: 12px; margin-right: 3px; }
++.atlas-header h2 { color: var(--atlas-white); font: 660 clamp(25px, 4vw, 38px)/1.04 system-ui, sans-serif; letter-spacing: -.045em; margin: 5px 0; }
++.atlas-header .atlas-status { margin: 7px 0 0; letter-spacing: .07em; text-transform: uppercase; }
++.atlas-dialog button {
++  color: var(--atlas-white); font: 650 11px system-ui, sans-serif; letter-spacing: .03em;
++  border: 1px solid var(--atlas-rule); background: #131a34; border-radius: 9px; cursor: pointer;
++  min-width: 44px; min-height: 44px; padding: 0 9px;
++}
++.atlas-dialog button:hover, .atlas-dialog button[aria-expanded="true"] { background: #263260; }
++.atlas-dialog button:focus-visible, .atlas-index a:focus-visible { outline: 2px solid #a0d8ff; outline-offset: -3px; }
++.atlas-dialog .atlas-close { font-size: 25px; font-weight: 400; line-height: 1; }
++.atlas-map {
++  position: relative; overflow: hidden; isolation: isolate;
++  background:
++    radial-gradient(ellipse at 72% 72%, #3b154358, transparent 51%),
++    radial-gradient(ellipse at 23% 27%, #17557a68, transparent 53%),
++    radial-gradient(ellipse at 58% 46%, #27245780, transparent 67%),
++    linear-gradient(145deg,#030611,#080a1e 52%,#060615);
++}
++.atlas-map canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
++.atlas-map canvas:active { cursor: grabbing; }
++.atlas-tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 5px; }
++.atlas-tools button { font-size: 18px; background: #111730ed; padding: 0; }
++.atlas-footer { border-top: 1px solid var(--atlas-rule); padding: 11px 22px 10px; }
++.atlas-legend { display: flex; flex-wrap: wrap; gap: 5px 13px; align-items: center; }
++.atlas-legend span { color: #d8ddf7; font-size: 11px; display: inline-flex; align-items: center; gap: 5px; }
++.atlas-legend span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--star); box-shadow: 0 0 8px var(--star); }
++.atlas-legend [data-group="hub"] { --star: #ffc886; }
++.atlas-legend [data-group="bhms"] { --star: #62d8ff; }
++.atlas-legend [data-group="content"] { --star: #ff8fd0; }
++.atlas-legend [data-group="project"] { --star: #76f7cd; }
++.atlas-legend [data-group="system"] { --star: #b9a1ff; }
++.atlas-footer-line { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 7px; }
++.atlas-controls { display: inline-flex; gap: 5px; }
++.atlas-controls button[aria-pressed="false"][data-action="motion"] { color: #8794ba; }
++.atlas-index {
++  position: absolute; z-index: 2; inset: 106px 0 99px; background: #0a1024fa; overflow: auto;
++  padding: 14px 20px; border-block: 1px solid var(--atlas-rule); overscroll-behavior: contain;
++}
++.atlas-index[hidden] { display: none; }
++.atlas-index a {
++  box-sizing: border-box; display: flex; align-items: center; gap: 10px; min-height: 44px;
++  padding: 7px 10px; background: transparent; color: #e2e7ff; border-bottom: 1px solid #29304d;
++  text-decoration: none; font: 550 13px system-ui, sans-serif;
++}
++.atlas-index a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--star); box-shadow: 0 0 8px var(--star); }
++@media (max-width: 650px) {
++  .atlas-dialog { width: calc(100vw - 12px); height: calc(100dvh - 14px); border-radius: 17px; }
++  .atlas-header { padding: 13px 14px 10px; }
++  .atlas-footer { padding: 9px 13px 7px; }
++  .atlas-footer-line { margin-top: 5px; }
++  .atlas-legend { gap: 4px 11px; }
++  .atlas-gesture { max-width: 185px; }
++  .atlas-index { inset: 92px 0 85px; }
++}
